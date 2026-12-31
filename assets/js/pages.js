@@ -114,7 +114,7 @@ function dashboardHTML() {
             ${tops.map((p, i) => `
               <div class="top-item">
                 <span class="top-rank">${i + 1}</span>
-                <img class="thumb" src="assets/img/${p.img}" alt="" loading="lazy" />
+                <img class="thumb" ${thumbSrc(p.img)} alt="" loading="lazy" />
                 <div class="top-main">
                   <div class="top-name">${esc(p.name)}</div>
                   <div class="top-meta">
@@ -240,7 +240,7 @@ function posProductsHTML(cat = 'الكل', query = '') {
   return list.map(p => `
     <button class="pos-card" data-add="${p.id}" ${p.stock === 0 ? 'disabled style="opacity:.55;cursor:not-allowed"' : ''}>
       <div class="pos-img">
-        <img src="assets/img/${p.img}" alt="${esc(p.name)}" loading="lazy" />
+        <img ${cardSrc(p.img)} alt="${esc(p.name)}" loading="lazy" />
         ${p.stock > 0 ? `<span class="pos-add" aria-hidden="true">${icon('plus')}</span>` : ''}
       </div>
       <div class="pos-info">
@@ -280,7 +280,7 @@ function cartHTML() {
       <div class="cart-items" id="cart-items">
         ${items.length ? items.map(it => `
           <div class="cart-item" data-cart="${it.pid}">
-            <img src="assets/img/${it.product.img}" alt="" />
+            <img ${thumbSrc(it.product.img)} alt="" />
             <div class="cart-item-main">
               <div class="cart-item-name">${esc(it.product.name)}</div>
               <div class="cart-item-price">${money(it.product.price)} × ${it.qty}</div>
@@ -873,7 +873,7 @@ function invRow(p) {
   return `<tr class="clickable" data-product="${p.id}">
     <td>
       <div class="cell-product">
-        <img class="thumb" src="assets/img/${p.img}" alt="" loading="lazy" />
+        <img class="thumb" ${thumbSrc(p.img)} alt="" loading="lazy" />
         <div><div class="cell-strong">${esc(p.name)}</div><div class="cell-sub">${esc(p.sku)}</div></div>
       </div>
     </td>
@@ -958,7 +958,7 @@ function openProduct(id) {
     sub: `${p.sku} · ${p.cat}`,
     body: `
       <div class="product-hero">
-        <img src="assets/img/${p.img}" alt="${esc(p.name)}" />
+        <img ${heroSrc(p.img)} alt="${esc(p.name)}" />
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${statusPill(s.label)}<span class="tag">${esc(p.material)}</span></div>
           <div style="font-size:22px;font-weight:600;margin-block:9px 2px">${money(p.price)}</div>
@@ -1527,7 +1527,7 @@ function reportsPageHTML() {
             <thead><tr><th>الصنف</th><th class="num">الكمية</th><th class="num">الإيراد</th></tr></thead>
             <tbody>
               ${tops.map((p, i) => `<tr>
-                <td><div class="cell-product"><span class="top-rank">${i + 1}</span><img class="thumb" style="width:34px;height:34px" src="assets/img/${p.img}" alt="" loading="lazy" /><div><div class="cell-strong">${esc(p.name)}</div><div class="cell-sub">${esc(p.cat)}</div></div></div></td>
+                <td><div class="cell-product"><span class="top-rank">${i + 1}</span><img class="thumb" style="width:34px;height:34px" ${thumbSrc(p.img)} alt="" loading="lazy" /><div><div class="cell-strong">${esc(p.name)}</div><div class="cell-sub">${esc(p.cat)}</div></div></div></td>
                 <td class="num">${p.qty}</td>
                 <td class="num cell-strong">${money(p.revenue)}</td>
               </tr>`).join('')}

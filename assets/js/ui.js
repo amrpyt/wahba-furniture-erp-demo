@@ -84,6 +84,94 @@ function compact(n) {
   return String(Math.round(n));
 }
 
+/* Small slots load a downscaled copy (scripts/make-thumbnails.py) instead of the 900px original.
+   data-fallback lists what to try, in order, if that copy is missing or cannot be fetched.
+   If a POS card already loaded this photo, reuse that file: no request, as when every view
+   shared one URL per product. */
+const warmed = new Map(); // file -> preloaded small copy (the reference keeps it reusable)
+const shown = new Map(); // file -> URL of the last copy that loaded in the page
+
+function thumbSrc(file) {
+  const f = esc(file);
+  const seen = !warmed.has(file) && shown.get(file);
+  return `src="${seen ? esc(seen) : `assets/img/t/${f}`}" data-file="${f}" data-fallback="assets/img/${f}"`;
+}
+
+// Neither load nor error events bubble, hence capture.
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName === 'IMG' && img.dataset.file) shown.set(img.dataset.file, img.currentSrc);
+}, true);
+
+// A view being replaced leaves its unfinished downloads queued ahead of the next view's. Abort them.
+function dropPendingImages(root) {
+  root.querySelectorAll('img').forEach((img) => {
+    if (img.complete) return;
+    delete img.dataset.fallback;
+    img.removeAttribute('srcset');
+    img.src = '';
+  });
+}
+
+// POS cards are 4:3 and 135-480 CSS px wide, so let the browser pick by width and screen density.
+// The last fallback is the small copy: soft, but better than a broken card when offline.
+function cardSrc(file) {
+  const f = esc(file);
+  return `data-file="${f}" sizes="(max-width: 820px) calc(50vw - 25px), (max-width: 1023px) calc(50vw - 30px), (max-width: 1080px) calc(50vw - 332px), (max-width: 1280px) calc(50vw - 352px), min(calc(33.3vw - 230px), 360px)"
+          srcset="assets/img/m/${f} 360w, assets/img/l/${f} 540w, assets/img/${f} 900w"
+          src="assets/img/m/${f}" data-fallback="assets/img/${f} assets/img/t/${f}"`;
+}
+
+// The drawer photo is a 200-240px square. A landscape l/ copy is 405px tall, hence that descriptor:
+// screens needing more get the original.
+function heroSrc(file) {
+  const f = esc(file);
+  return `sizes="(max-width: 820px) 240px, 200px"
+          srcset="assets/img/l/${f} 405w, assets/img/${f} 900w"
+          src="assets/img/l/${f}" data-fallback="assets/img/${f} assets/img/t/${f}"`;
+}
+
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.dataset.fallback) return;
+  const [next, ...rest] = img.dataset.fallback.split(' ');
+  img.dataset.fallback = rest.join(' ');
+  img.removeAttribute('srcset');
+  img.removeAttribute('sizes');
+  img.src = next;
+}, true);
+
+/* For going offline: after load, fetch the small copies the pages have not shown yet, so that
+   every list and the cart still have photos. It must never compete with what the user is looking
+   at: one file at a time, only while no on-screen image is loading, not at all with Save-Data,
+   and it waits for the connection to come back after a failure. Capped for large catalogues. */
+function prefetchThumbs(files, i = 0, failures = 0) {
+  if (i >= files.length || failures >= 3) return;
+  const later = () => setTimeout(() => prefetchThumbs(files, i, failures), 500);
+  if (!navigator.onLine) {
+    window.addEventListener('online', later, { once: true });
+    return;
+  }
+  const busy = [...document.images].some((img) => {
+    if (img.complete) return false;
+    const r = img.getBoundingClientRect();
+    return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
+  });
+  if (busy) { later(); return; }
+  const im = new Image();
+  im.fetchPriority = 'low';
+  im.onload = () => { warmed.set(files[i], im); prefetchThumbs(files, i + 1); };
+  // Offline: retry this file once back online. Otherwise it has no small copy, so move on.
+  im.onerror = () => (navigator.onLine ? prefetchThumbs(files, i + 1, failures + 1) : prefetchThumbs(files, i, failures));
+  im.src = `assets/img/t/${files[i]}`;
+}
+
+window.addEventListener('load', () => {
+  if (typeof DB === 'undefined') return; // data.js failed to load
+  if (navigator.connection && navigator.connection.saveData) return;
+  setTimeout(() => prefetchThumbs([...new Set(DB.products.map((p) => p.img))].slice(0, 40)), 1000);
+});
+
 function avatarHTML(person, cls = '') {
   if (person && person.avatar) {
     return `<img class="avatar ${cls}" src="assets/img/${esc(person.avatar)}" alt="" loading="lazy" />`;
