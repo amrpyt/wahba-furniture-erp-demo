@@ -249,12 +249,31 @@ function pct(n, digits = 1) {
   return `${n.toFixed(digits)}%`;
 }
 
+/* Lookup by id without scanning the list on every call. The index is rebuilt when
+   the list is replaced or its length changes, which covers how these lists change
+   here (items are added, or edited in place). Code that swaps an item or changes an
+   id without changing the length would have to invalidate it. */
+function idLookup() {
+  let source, size, map;
+  return (list, id) => {
+    if (list !== source || list.length !== size) {
+      source = list;
+      size = list.length;
+      map = new Map();
+      for (const item of list) if (!map.has(item.id)) map.set(item.id, item); // first wins, like find()
+    }
+    return map.get(id);
+  };
+}
+const productLookup = idLookup();
+const customerLookup = idLookup();
+
 function productById(id) {
-  return DB.products.find(p => p.id === id);
+  return productLookup(DB.products, id);
 }
 
 function customerById(id) {
-  return DB.customers.find(c => c.id === id);
+  return customerLookup(DB.customers, id);
 }
 
 function supplierById(id) {
