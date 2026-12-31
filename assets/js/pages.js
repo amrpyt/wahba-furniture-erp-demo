@@ -677,6 +677,11 @@ function invoiceStatus(inv) {
   return STATE.paidInvoices.has(inv.id) ? 'مدفوعة' : inv.status;
 }
 
+function overdueInvoiceCount() {
+  return DB.orders.filter(o => hasInvoice(o)
+    && invoiceStatus({ id: invoiceIdFor(o), status: invoiceBaseStatus(o) }) === 'متأخرة').length;
+}
+
 function invoicePaid(inv) {
   return STATE.paidInvoices.has(inv.id) ? inv.total : inv.paid;
 }
@@ -790,7 +795,7 @@ function invoiceSheetHTML(inv) {
 }
 
 function openInvoice(id, print = false) {
-  const inv = invoices().find(i => i.id === id);
+  const inv = invoiceById(id);
   if (!inv) return;
   const status = invoiceStatus(inv);
   openModal({
