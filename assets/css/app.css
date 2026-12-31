@@ -1457,5 +1457,7 @@ html[dir='ltr'] .toast-region { transform: translateX(-50%); }
   .modal-backdrop { position: static; background: none; padding: 0; display: block; backdrop-filter: none; }
   .modal { max-width: none; max-height: none; box-shadow: none; border-radius: 0; }
   .modal-body { overflow: visible; padding: 0; }
+  /* print() can run while the sheet is still animating in, and before or after it takes focus */
+  .modal-backdrop, .modal { animation: none; outline: none; }
   .invoice-sheet { padding: 0; }
 }

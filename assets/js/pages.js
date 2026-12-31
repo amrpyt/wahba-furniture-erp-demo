@@ -801,7 +801,7 @@ function openInvoice(id, print = false) {
     footer: `<button class="btn btn-ghost btn-sm" data-close>إغلاق</button>
              ${status !== 'مدفوعة' ? `<button class="btn btn-sm btn-soft" id="inv-pay">${icon('cash')} تسجيل دفعة</button>` : ''}
              <button class="btn btn-primary btn-sm" id="inv-print">${icon('printer')} طباعة</button>`,
-    onMount: () => {
+    onMount: (modal) => {
       document.getElementById('inv-print')?.addEventListener('click', () => window.print());
       document.getElementById('inv-pay')?.addEventListener('click', () => {
         STATE.paidInvoices.add(inv.id);
@@ -809,7 +809,13 @@ function openInvoice(id, print = false) {
         toast(`تم تسجيل سداد الفاتورة ${inv.id}`);
         if (location.hash.includes('invoices')) renderCurrentPage();
       });
-      if (print) setTimeout(() => window.print(), 350);
+      // After one frame (the sheet is laid out) and once its fonts are in. 350 ms from the click is only
+      // the ceiling, for a font request stalled on a bad connection.
+      if (print) {
+        const ceiling = new Promise(done => setTimeout(done, 350));
+        requestAnimationFrame(() => setTimeout(() => Promise.race([document.fonts.ready, ceiling])
+          .then(() => { if (modal.isConnected) window.print(); })));
+      }
     },
   });
 }
