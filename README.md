@@ -97,7 +97,7 @@ assets/
   js/pages.js        # شاشات النظام + تفاعلاتها
   js/app.js          # التوجيه، الهيكل، اختصارات الكيبورد
   fonts/             # IBM Plex Sans Arabic (woff2)
-  img/               # صور المنتجات والفريق (محلية)
+  img/               # صور المنتجات والفريق (محلية) — نسخ مصغّرة في t/ m/ l/ تُولَّد بـ scripts/make-thumbnails.py
 preview/            # لقطات الشاشة المستخدمة في README
 ```
 

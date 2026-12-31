@@ -84,6 +84,59 @@ function compact(n) {
   return String(Math.round(n));
 }
 
+/* Small slots load a downscaled copy (scripts/make-thumbnails.py) instead of the 900px original.
+   data-fallback lists what to try, in order, if that copy is missing or cannot be fetched. */
+function thumbSrc(file) {
+  const f = esc(file);
+  return `src="assets/img/t/${f}" data-fallback="assets/img/${f}"`;
+}
+
+// POS cards are 4:3 and 135-480 CSS px wide, so let the browser pick by width and screen density.
+// The last fallback is the small copy: soft, but better than a broken card when offline.
+function cardSrc(file) {
+  const f = esc(file);
+  return `sizes="(max-width: 820px) calc(50vw - 25px), (max-width: 1023px) calc(50vw - 30px), (max-width: 1080px) calc(50vw - 332px), (max-width: 1280px) calc(50vw - 352px), min(calc(33.3vw - 230px), 360px)"
+          srcset="assets/img/m/${f} 360w, assets/img/l/${f} 540w, assets/img/${f} 900w"
+          src="assets/img/m/${f}" data-fallback="assets/img/${f} assets/img/t/${f}"`;
+}
+
+// The drawer photo is a 200-240px square. A landscape l/ copy is 405px tall, hence that descriptor:
+// screens needing more get the original.
+function heroSrc(file) {
+  const f = esc(file);
+  return `sizes="(max-width: 820px) 240px, 200px"
+          srcset="assets/img/l/${f} 405w, assets/img/${f} 900w"
+          src="assets/img/l/${f}" data-fallback="assets/img/${f} assets/img/t/${f}"`;
+}
+
+// Image errors don't bubble, hence capture.
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.dataset.fallback) return;
+  const [next, ...rest] = img.dataset.fallback.split(' ');
+  img.dataset.fallback = rest.join(' ');
+  img.removeAttribute('srcset');
+  img.removeAttribute('sizes');
+  img.src = next;
+}, true);
+
+/* Views used to share one URL per product, so a photo seen once was there for every other view.
+   Keep that when the connection drops: after load, fetch the small copies one at a time.
+   Capped so that a large catalogue doesn't download thousands of them. */
+const warmed = [];
+window.addEventListener('load', () => {
+  const files = [...new Set(DB.products.map((p) => p.img))].slice(0, 40);
+  const next = (i) => {
+    if (i >= files.length) return;
+    const im = new Image();
+    im.fetchPriority = 'low';
+    im.onload = im.onerror = () => next(i + 1);
+    im.src = `assets/img/t/${files[i]}`;
+    warmed.push(im); // a live reference lets the browser reuse it without a request
+  };
+  setTimeout(() => next(0), 1000);
+});
+
 function avatarHTML(person, cls = '') {
   if (person && person.avatar) {
     return `<img class="avatar ${cls}" src="assets/img/${esc(person.avatar)}" alt="" loading="lazy" />`;
