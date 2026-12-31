@@ -537,7 +537,8 @@ let salesInvoiceByOrder = new Map(); // from the last Sales render, for rows add
 function salesPageHTML() {
   const statuses = ['الكل', 'مكتمل', 'قيد التجهيز', 'بانتظار الدفع', 'ملغي'];
   // Built once per render: invoiceForOrder() per row would rebuild every invoice each time (O(n²)).
-  const invoiceByOrder = new Map(invoices().map(inv => [inv.orderId, inv]));
+  // Rows only need each invoice's id, so don't build the invoices.
+  const invoiceByOrder = new Map(DB.orders.filter(hasInvoice).map(o => [o.id, { id: invoiceIdFor(o) }]));
   salesInvoiceByOrder = invoiceByOrder;
   return `
     ${headHTML({
@@ -754,8 +755,9 @@ function invoiceStatus(inv) {
 }
 
 function overdueInvoiceCount() {
-  return DB.orders.filter(o => hasInvoice(o)
-    && invoiceStatus({ id: invoiceIdFor(o), status: invoiceBaseStatus(o) }) === 'متأخرة').length;
+  // Base status first: the id is only needed to check whether an overdue one has since been paid.
+  return DB.orders.filter(o => hasInvoice(o) && invoiceBaseStatus(o) === 'متأخرة'
+    && !STATE.paidInvoices.has(invoiceIdFor(o))).length;
 }
 
 function invoicePaid(inv) {
@@ -977,6 +979,17 @@ function invRow(p) {
   </tr>`;
 }
 
+/* Sorting by Arabic name is the slow part of an inventory repaint, so keep the order.
+   Names are never edited here; products are only added, which changes the length. */
+let nameOrder = { source: null, size: -1, list: [] };
+function productsByName() {
+  if (nameOrder.source !== DB.products || nameOrder.size !== DB.products.length) {
+    nameOrder = { source: DB.products, size: DB.products.length,
+      list: [...DB.products].sort((a, b) => a.name.localeCompare(b.name, 'ar')) };
+  }
+  return nameOrder.list;
+}
+
 function mountInventory() {
   const body = document.getElementById('inv-body');
   const pager = document.getElementById('inv-pager');
@@ -987,17 +1000,17 @@ function mountInventory() {
 
   const filtered = () => {
     const query = q.value.trim().toLowerCase();
-    let list = DB.products.filter(p => {
+    const sv = sort.value;
+    // filter() copies, so the in-place sorts below never reorder the cached list.
+    const list = (sv === 'name' ? productsByName() : DB.products).filter(p => {
       const s = stockTone(p).label;
       return (STATE.inventory.cat === 'الكل' || p.cat === STATE.inventory.cat)
         && (STATE.inventory.status === 'الكل' || s === STATE.inventory.status)
         && (!query || p.name.toLowerCase().includes(query) || p.sku.toLowerCase().includes(query));
     });
-    const sv = sort.value;
     if (sv === 'price-asc') list.sort((a, b) => a.price - b.price);
     else if (sv === 'price-desc') list.sort((a, b) => b.price - a.price);
     else if (sv === 'stock-asc') list.sort((a, b) => a.stock - b.stock);
-    else list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     return list;
   };
 
