@@ -27,6 +27,83 @@ function sectionTitle(title, sub, extra = '') {
   return `<div class="card-head"><div><div class="card-title">${title}</div>${sub ? `<div class="card-sub">${sub}</div>` : ''}</div>${extra}</div>`;
 }
 
+/* ---------- القوائم الطويلة ---------- */
+// Only the first LIST_CAP rows go into the DOM, plus a "show more" control.
+// A list at or under the cap renders exactly as it would without any of this.
+const LIST_CAP = 100;
+let listShown = {}; // rows asked for per list: kept across in-place re-renders, dropped on navigation
+window.addEventListener('hashchange', () => { listShown = {}; });
+
+function cappedList(key, box, rowHTML, { cols = 0, onBuild, sync } = {}) {
+  let items = [];
+  const built = new Map(); // item -> its row element, reused by later searches and tabs
+  const shown = () => Math.min(listShown[key] || LIST_CAP, items.length);
+  const parse = (html) => { const t = document.createElement('template'); t.innerHTML = html; return [...t.content.children]; };
+  // "Show all" is the way to get every row on the page, e.g. for the browser's own find.
+  const moreNode = (left) => {
+    const buttons = `<button class="btn btn-sm" data-more>عرض المزيد (${left} متبقية)</button> <button class="btn btn-sm btn-ghost" data-all>عرض الكل</button>`;
+    return parse(cols
+      ? `<tr data-more-row><td colspan="${cols}" style="text-align:start">${buttons}</td></tr>`
+      : `<div data-more-row style="grid-column:1/-1;display:flex;justify-content:center;gap:8px;padding-block:4px">${buttons}</div>`)[0];
+  };
+  const paint = () => {
+    const page = items.slice(0, shown());
+    const missing = page.filter(x => !built.has(x));
+    if (missing.length) {
+      const nodes = parse(missing.map(x => rowHTML(x)).join(''));
+      missing.forEach((x, i) => built.set(x, nodes[i]));
+      onBuild?.(nodes);
+    }
+    const rows = page.map(x => built.get(x));
+    if (sync) rows.forEach((el, i) => sync(el, page[i]));
+    if (items.length > rows.length) rows.push(moreNode(items.length - rows.length));
+    // Touch only what differs, so rows that stay are not restyled.
+    const keep = new Set(rows);
+    for (const el of [...box.children]) if (!keep.has(el)) el.remove();
+    let at = box.firstElementChild;
+    for (const el of rows) {
+      if (el === at) at = at.nextElementSibling;
+      else box.insertBefore(el, at);
+    }
+    return rows;
+  };
+  // The second click of a double click or double tap would land on a row that has just appeared
+  // under the pointer, so clicks are swallowed for a moment. Keyboard activation (detail 0) is not.
+  let settled = 0;
+  box.addEventListener('click', (ev) => {
+    if (ev.detail && ev.timeStamp < settled) { ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
+  box.addEventListener('click', (e) => {
+    const hit = e.target.closest('[data-more], [data-all]');
+    if (!hit) return;
+    const from = shown();
+    settled = Infinity;
+    listShown[key] = hit.hasAttribute('data-all') ? Infinity : from + LIST_CAP;
+    const added = paint().slice(from, shown());
+    // Time the guard from when the rows are on screen: drawing many of them can take longer than any
+    // fixed delay counted from the click.
+    requestAnimationFrame(() => setTimeout(() => { settled = performance.now() + 500; }));
+    // Keep the keyboard where the new rows begin.
+    const control = (el) => el.matches('button:enabled') ? el : el.querySelector('button:enabled');
+    let target = added.map(control).find(Boolean);
+    if (!target) { target = added[0]; target.tabIndex = -1; }
+    target.focus({ preventScroll: true }); // the new rows are already where the button was
+  });
+  return {
+    show(next) {
+      if (!items.length) box.textContent = ''; // drop template whitespace or an empty-state message
+      items = next;
+      paint();
+    },
+    reset() { delete listShown[key]; },
+    // Ask for enough rows to include the item that matches, so a selection made elsewhere is on the page.
+    reveal(list, match) {
+      const i = list.findIndex(match);
+      if (i >= (listShown[key] || LIST_CAP)) listShown[key] = Math.ceil((i + 1) / LIST_CAP) * LIST_CAP;
+    },
+  };
+}
+
 /* =========================================================
    لوحة التحكم
    ========================================================= */
@@ -227,17 +304,21 @@ function posPageHTML() {
     </div>`;
 }
 
-function posProductsHTML(cat = 'الكل', query = '') {
+function posMatches(cat = 'الكل', query = '') {
   const q = query.trim();
-  const list = DB.products.filter(p => {
+  return DB.products.filter(p => {
     const inCat = cat === 'الكل' || p.cat === cat;
     const inQuery = !q || p.name.includes(q) || p.sku.toLowerCase().includes(q.toLowerCase());
     return inCat && inQuery;
   });
-  if (!list.length) {
-    return `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">${icon('search')}</div><b>لا توجد أصناف مطابقة</b><p>جرّب كلمة أخرى أو صنفًا مختلفًا.</p></div>`;
-  }
-  return list.map(p => `
+}
+
+function posEmptyHTML() {
+  return `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">${icon('search')}</div><b>لا توجد أصناف مطابقة</b><p>جرّب كلمة أخرى أو صنفًا مختلفًا.</p></div>`;
+}
+
+function posCardHTML(p) {
+  return `
     <button class="pos-card" data-add="${p.id}" ${p.stock === 0 ? 'disabled style="opacity:.55;cursor:not-allowed"' : ''}>
       <div class="pos-img">
         <img src="assets/img/${p.img}" alt="${esc(p.name)}" loading="lazy" />
@@ -251,7 +332,7 @@ function posProductsHTML(cat = 'الكل', query = '') {
         </div>
         <div class="pos-price">${money(p.price)}</div>
       </div>
-    </button>`).join('');
+    </button>`;
 }
 
 function cartHTML() {
@@ -329,9 +410,14 @@ function mountPOS() {
   const cats = document.getElementById('pos-cats');
   const search = document.getElementById('pos-search');
   let cat = 'الكل';
-  const paint = () => { grid.innerHTML = posProductsHTML(cat, search.value); bindAdd(); };
-  const bindAdd = () => {
-    grid.querySelectorAll('[data-add]').forEach(btn => {
+  const cards = cappedList('pos', grid, posCardHTML, { onBuild: (built) => bindAdd(built) });
+  const paint = () => {
+    const list = posMatches(cat, search.value);
+    if (list.length) { grid.querySelector('.empty')?.remove(); cards.show(list); }
+    else grid.innerHTML = posEmptyHTML();
+  };
+  const bindAdd = (buttons) => {
+    buttons.forEach(btn => {
       btn.addEventListener('click', () => {
         const p = productById(btn.dataset.add);
         if (!p || p.stock === 0) return;
@@ -348,10 +434,11 @@ function mountPOS() {
       cats.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       cat = chip.dataset.cat;
+      cards.reset();
       paint();
     });
   });
-  search.addEventListener('input', paint);
+  search.addEventListener('input', () => { cards.reset(); paint(); });
   document.getElementById('pos-hold')?.addEventListener('click', () => toast('تم تعليق الطلب — يمكن استعادته من «الطلبات المعلّقة»', 'info'));
   bindCart();
   document.getElementById('pmb-open')?.addEventListener('click', () => {
@@ -472,10 +559,13 @@ function checkout() {
 /* =========================================================
    طلبات البيع
    ========================================================= */
+let salesInvoiceByOrder = new Map(); // from the last Sales render, for rows added later
+
 function salesPageHTML() {
   const statuses = ['الكل', 'مكتمل', 'قيد التجهيز', 'بانتظار الدفع', 'ملغي'];
   // Built once per render: invoiceForOrder() per row would rebuild every invoice each time (O(n²)).
   const invoiceByOrder = new Map(invoices().map(inv => [inv.orderId, inv]));
+  salesInvoiceByOrder = invoiceByOrder;
   return `
     ${headHTML({
       eyebrow: 'المبيعات',
@@ -503,7 +593,7 @@ function salesPageHTML() {
             <th class="hide-sm">القناة</th><th>الدفع</th><th class="num">الإجمالي</th><th>الحالة</th><th></th>
           </tr></thead>
           <tbody>
-            ${DB.orders.map(o => salesRow(o, invoiceByOrder.get(o.id))).join('')}
+            ${DB.orders.length > LIST_CAP ? '' : DB.orders.map(o => salesRow(o, invoiceByOrder.get(o.id))).join('')}
           </tbody>
         </table>
       </div>
@@ -540,10 +630,19 @@ function mountSales() {
   const tabs = document.getElementById('sales-tabs');
   const search = document.getElementById('sales-search');
   const rows = () => [...document.querySelectorAll('#sales-table tbody tr')];
+  // Short lists are filtered by hiding rows; long ones by filtering the data and re-rendering.
+  const long = DB.orders.length > LIST_CAP;
+  const table = cappedList('sales', document.querySelector('#sales-table tbody'),
+    o => salesRow(o, salesInvoiceByOrder.get(o.id)), { cols: 9 });
   const filter = () => {
     const q = search.value.trim();
     let visible = 0;
-    rows().forEach(r => {
+    if (long) {
+      const list = DB.orders.filter(o => (STATE.sales.tab === 'الكل' || o.status === STATE.sales.tab)
+        && (!q || (o.id + ' ' + customerById(o.customerId).name).includes(q)));
+      table.show(list);
+      visible = list.length;
+    } else rows().forEach(r => {
       const okTab = STATE.sales.tab === 'الكل' || r.dataset.status === STATE.sales.tab;
       const okQ = !q || r.dataset.search.includes(q);
       const show = okTab && okQ;
@@ -557,9 +656,10 @@ function mountSales() {
     if (!b) return;
     STATE.sales.tab = b.dataset.tab;
     tabs.querySelectorAll('.seg').forEach(s => s.classList.toggle('active', s === b));
+    table.reset();
     filter();
   });
-  search.addEventListener('input', filter);
+  search.addEventListener('input', () => { table.reset(); filter(); });
 
   document.getElementById('sales-table').addEventListener('click', (e) => {
     const invBtn = e.target.closest('[data-invoice-view]');
@@ -633,8 +733,11 @@ function openOrder(id) {
 /* =========================================================
    الفواتير
    ========================================================= */
+let invoiceList = []; // from the last Invoices render
+
 function invoicesPageHTML() {
   const all = invoices();
+  invoiceList = all;
   const tabs = ['الكل', 'مدفوعة', 'جزئية', 'متأخرة'];
   return `
     ${headHTML({
@@ -665,7 +768,7 @@ function invoicesPageHTML() {
         <table class="table" id="inv-table">
           <thead><tr><th>الفاتورة</th><th>العميل</th><th class="hide-sm">الإصدار</th><th class="hide-sm">الاستحقاق</th><th class="num">الإجمالي</th><th class="num hide-sm">المدفوع</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
-            ${all.map(i => invoiceRow(i)).join('')}
+            ${all.length > LIST_CAP ? '' : all.map(i => invoiceRow(i)).join('')}
           </tbody>
         </table>
       </div>
@@ -705,25 +808,33 @@ function mountInvoices() {
   const tabs = document.getElementById('inv-tabs');
   const search = document.getElementById('inv-search');
   const rows = () => [...document.querySelectorAll('#inv-table tbody tr')];
+  const long = invoiceList.length > LIST_CAP;
+  const table = cappedList('invoices', document.querySelector('#inv-table tbody'), invoiceRow, { cols: 8 });
   const filter = () => {
     const q = search.value.trim();
     let visible = 0;
-    rows().forEach(r => {
+    if (long) {
+      const list = invoiceList.filter(i => (STATE.invoiceTab === 'الكل' || invoiceStatus(i) === STATE.invoiceTab)
+        && (!q || (i.id + ' ' + customerById(i.customerId).name).includes(q)));
+      table.show(list);
+      visible = list.length;
+    } else rows().forEach(r => {
       const okTab = STATE.invoiceTab === 'الكل' || r.dataset.status === STATE.invoiceTab;
       const okQ = !q || r.dataset.search.includes(q);
       r.style.display = okTab && okQ ? '' : 'none';
       if (okTab && okQ) visible++;
     });
-    document.getElementById('inv-count').textContent = `${visible} من ${rows().length} فاتورة`;
+    document.getElementById('inv-count').textContent = `${visible} من ${invoiceList.length} فاتورة`;
   };
   tabs.addEventListener('click', (e) => {
     const b = e.target.closest('.seg');
     if (!b) return;
     STATE.invoiceTab = b.dataset.tab;
     tabs.querySelectorAll('.seg').forEach(s => s.classList.toggle('active', s === b));
+    table.reset();
     filter();
   });
-  search.addEventListener('input', filter);
+  search.addEventListener('input', () => { table.reset(); filter(); });
   document.getElementById('inv-table').addEventListener('click', (e) => {
     const print = e.target.closest('[data-inv-print]');
     if (print) { openInvoice(print.dataset.invPrint, true); return; }
@@ -1076,19 +1187,23 @@ function customersPageHTML() {
           </div>
         </div>
         <div class="cust-list" id="cust-list">
-          ${visible.map(x => `
-            <button class="cust-row ${x.id === c.id ? 'active' : ''}" data-customer="${x.id}" data-search="${esc(x.name + ' ' + x.city + ' ' + x.phone)}">
+          ${visible.length > LIST_CAP ? '' : visible.map(x => custRowHTML(x, c.id)).join('')}
+        </div>
+      </div>
+      <div id="customer-detail">${customerDetailHTML(c)}</div>
+    </div>`;
+}
+
+function custRowHTML(x, activeId) {
+  return `
+            <button class="cust-row ${x.id === activeId ? 'active' : ''}" data-customer="${x.id}" data-search="${esc(x.name + ' ' + x.city + ' ' + x.phone)}">
               ${avatarHTML(x)}
               <span class="cust-main">
                 <span class="cust-name">${esc(x.name)}</span>
                 <span class="cust-meta">${esc(x.city)} · ${x.orders} طلبات</span>
               </span>
               <span class="cust-amount">${x.balance ? money(x.balance) : `<span class="pill pill-${x.tier === 'بلاتيني' ? 'gold' : x.tier === 'ذهبي' ? 'warning' : 'neutral'}" style="height:20px;font-size:10px">${x.tier}</span>`}</span>
-            </button>`).join('')}
-        </div>
-      </div>
-      <div id="customer-detail">${customerDetailHTML(c)}</div>
-    </div>`;
+            </button>`;
 }
 
 function customerDetailHTML(c) {
@@ -1158,8 +1273,20 @@ function customerDetailHTML(c) {
 function mountCustomers() {
   const list = document.getElementById('cust-list');
   const search = document.getElementById('cust-search');
+  const all = DB.customers.filter(x => !x.walkIn);
+  const long = all.length > LIST_CAP;
+  const cards = cappedList('customers', list, x => custRowHTML(x, STATE.customerId),
+    { sync: (el, x) => el.classList.toggle('active', x.id === STATE.customerId) });
+  const showAll = () => { cards.reveal(all, x => x.id === STATE.customerId); cards.show(all); };
+  if (long) showAll();
   search.addEventListener('input', () => {
     const q = search.value.trim();
+    if (long) {
+      cards.reset();
+      if (q) cards.show(all.filter(x => (x.name + ' ' + x.city + ' ' + x.phone).includes(q)));
+      else showAll();
+      return;
+    }
     list.querySelectorAll('.cust-row').forEach(r => {
       r.style.display = !q || r.dataset.search.includes(q) ? '' : 'none';
     });
@@ -1247,21 +1374,10 @@ function purchasesPageHTML() {
     ${isOrders ? `
     <div class="card">
       <div class="table-wrap" style="border-radius:var(--radius-lg)">
-        <table class="table">
+        <table class="table" id="po-table">
           <thead><tr><th>أمر الشراء</th><th>المورد</th><th class="hide-sm">التاريخ</th><th class="num hide-sm">الأصناف</th><th>الوصول المتوقع</th><th class="num">الإجمالي</th><th>الحالة</th></tr></thead>
           <tbody>
-            ${DB.purchaseOrders.map(po => {
-              const s = supplierById(po.supplierId);
-              return `<tr>
-                <td class="cell-strong num" style="text-align:start">${esc(po.id)}</td>
-                <td><div class="cell-strong">${esc(s.name)}</div><div class="cell-sub">${esc(s.city)} · ${esc(s.category)}</div></td>
-                <td class="hide-sm muted">${esc(shortDate(isoOffset(po.offset)))}</td>
-                <td class="num hide-sm">${po.items}</td>
-                <td class="${po.status === 'متأخر' ? '' : 'muted'}" style="${po.status === 'متأخر' ? 'color:var(--danger);font-size:11.5px' : ''}">${esc(po.expected)}</td>
-                <td class="num cell-strong">${money(po.total)}</td>
-                <td>${statusPill(po.status)}</td>
-              </tr>`;
-            }).join('')}
+            ${DB.purchaseOrders.length > LIST_CAP ? '' : DB.purchaseOrders.map(poRow).join('')}
           </tbody>
         </table>
       </div>
@@ -1291,7 +1407,24 @@ function purchasesPageHTML() {
     </div>`}`;
 }
 
+function poRow(po) {
+  const s = supplierById(po.supplierId);
+  return `<tr>
+    <td class="cell-strong num" style="text-align:start">${esc(po.id)}</td>
+    <td><div class="cell-strong">${esc(s.name)}</div><div class="cell-sub">${esc(s.city)} · ${esc(s.category)}</div></td>
+    <td class="hide-sm muted">${esc(shortDate(isoOffset(po.offset)))}</td>
+    <td class="num hide-sm">${po.items}</td>
+    <td class="${po.status === 'متأخر' ? '' : 'muted'}" style="${po.status === 'متأخر' ? 'color:var(--danger);font-size:11.5px' : ''}">${esc(po.expected)}</td>
+    <td class="num cell-strong">${money(po.total)}</td>
+    <td>${statusPill(po.status)}</td>
+  </tr>`;
+}
+
 function mountPurchases() {
+  const body = document.querySelector('#po-table tbody');
+  if (body && DB.purchaseOrders.length > LIST_CAP) {
+    cappedList('purchases', body, poRow, { cols: 7 }).show(DB.purchaseOrders);
+  }
   document.getElementById('po-tabs')?.addEventListener('click', (e) => {
     const b = e.target.closest('.seg');
     if (!b || b.dataset.tab === STATE.purchasesTab) return;
