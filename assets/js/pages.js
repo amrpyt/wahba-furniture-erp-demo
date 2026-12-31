@@ -67,12 +67,22 @@ function cappedList(key, box, rowHTML, { cols = 0, onBuild, sync } = {}) {
     }
     return rows;
   };
+  // The second click of a double click or double tap would land on a row that has just appeared
+  // under the pointer, so clicks are swallowed for a moment. Keyboard activation (detail 0) is not.
+  let settled = 0;
+  box.addEventListener('click', (ev) => {
+    if (ev.detail && ev.timeStamp < settled) { ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
   box.addEventListener('click', (e) => {
     const hit = e.target.closest('[data-more], [data-all]');
     if (!hit) return;
     const from = shown();
+    settled = Infinity;
     listShown[key] = hit.hasAttribute('data-all') ? Infinity : from + LIST_CAP;
     const added = paint().slice(from, shown());
+    // Time the guard from when the rows are on screen: drawing many of them can take longer than any
+    // fixed delay counted from the click.
+    requestAnimationFrame(() => setTimeout(() => { settled = performance.now() + 500; }));
     // Keep the keyboard where the new rows begin.
     const control = (el) => el.matches('button:enabled') ? el : el.querySelector('button:enabled');
     let target = added.map(control).find(Boolean);
