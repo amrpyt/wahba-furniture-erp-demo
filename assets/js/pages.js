@@ -990,6 +990,17 @@ function productsByName() {
   return nameOrder.list;
 }
 
+/* Every page number up to PAGER_ALL pages (all fit on a desktop). Beyond that: the first, the
+   last and the neighbours of the current page (0 is a gap), plus a box to jump to any page. */
+const PAGER_ALL = 25;
+function pagerNumbers(page, pages) {
+  if (pages <= PAGER_ALL) return Array.from({ length: pages }, (_, i) => i + 1);
+  const from = Math.max(2, Math.min(page - 1, pages - 4));
+  const to = Math.min(pages - 1, Math.max(page + 1, 5));
+  return [1, from > 2 ? 0 : 2, ...Array.from({ length: to - from + 1 }, (_, i) => from + i),
+    to < pages - 1 ? 0 : pages - 1, pages].filter((n, i, all) => !n || all.indexOf(n) === i);
+}
+
 function mountInventory() {
   const body = document.getElementById('inv-body');
   const pager = document.getElementById('inv-pager');
@@ -1023,10 +1034,24 @@ function mountInventory() {
     const slice = list.slice(start, start + per);
     body.innerHTML = slice.length ? slice.map(invRow).join('') : `<tr><td colspan="8"><div class="empty"><div class="empty-icon">${icon('box')}</div><b>لا أصناف مطابقة</b><p>غيّر الفئة أو كلمة البحث.</p></div></td></tr>`;
     document.getElementById('inv-count').textContent = list.length ? `عرض ${start + 1}–${Math.min(start + per, list.length)} من ${list.length} صنفًا` : 'لا نتائج';
+    const windowed = pages > PAGER_ALL;
+    pager.parentElement.classList.toggle('windowed', windowed);
     pager.innerHTML = pages > 1 ? `
       <button ${STATE.inventory.page === 1 ? 'disabled' : ''} data-page="${STATE.inventory.page - 1}" aria-label="السابق">${icon('chevronRight')}</button>
-      ${Array.from({ length: pages }, (_, i) => `<button class="${STATE.inventory.page === i + 1 ? 'active' : ''}" data-page="${i + 1}">${i + 1}</button>`).join('')}
-      <button ${STATE.inventory.page === pages ? 'disabled' : ''} data-page="${STATE.inventory.page + 1}" aria-label="التالي">${icon('chevronLeft')}</button>` : '';
+      ${pagerNumbers(STATE.inventory.page, pages).map(n => n
+        ? `<button class="${STATE.inventory.page === n ? 'active' : ''}" data-page="${n}"${windowed && STATE.inventory.page === n ? ' aria-current="page"' : ''}>${n}</button>`
+        : '<span aria-hidden="true">…</span>').join('')}
+      <button ${STATE.inventory.page === pages ? 'disabled' : ''} data-page="${STATE.inventory.page + 1}" aria-label="التالي">${icon('chevronLeft')}</button>${windowed ? `
+      <form class="pager-jump" data-pages="${pages}" novalidate>
+        <input class="input" type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" placeholder="${STATE.inventory.page}" aria-label="رقم الصفحة، من 1 إلى ${pages}" />
+        <button type="submit">انتقال</button>
+      </form>` : ''}` : '';
+  };
+  // A repaint replaces the pager, so put keyboard focus back on the current page.
+  const goToPage = (n) => {
+    STATE.inventory.page = n;
+    paint();
+    pager.querySelector('[aria-current]')?.focus({ preventScroll: true });
   };
 
   q.addEventListener('input', () => { STATE.inventory.query = q.value; STATE.inventory.page = 1; paint(); });
@@ -1035,9 +1060,15 @@ function mountInventory() {
   sort.addEventListener('change', paint);
   pager.addEventListener('click', (e) => {
     const b = e.target.closest('[data-page]');
-    if (!b) return;
-    STATE.inventory.page = Number(b.dataset.page);
-    paint();
+    if (b) goToPage(Number(b.dataset.page));
+  });
+  pager.addEventListener('submit', (e) => {
+    e.preventDefault();
+    // Accept Arabic-Indic digits as well as Latin ones.
+    const typed = e.target.querySelector('input').value.trim()
+      .replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15);
+    if (!/^\d+$/.test(typed)) return;
+    goToPage(Math.min(Math.max(1, Number(typed)), Number(e.target.dataset.pages)));
   });
   body.addEventListener('click', (e) => {
     const edit = e.target.closest('[data-product-edit]');

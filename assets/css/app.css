@@ -868,6 +868,10 @@ html[dir='ltr'] .switch input:checked + .track::after { transform: translateX(16
 .pager button:hover { border-color: var(--border-strong); color: var(--foreground); }
 .pager button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
 .pager button[disabled] { opacity: 0.4; pointer-events: none; }
+/* Long pagers only (see mountInventory): page box, and wrapping on narrow screens. */
+.table-foot.windowed, .table-foot.windowed .pager { flex-wrap: wrap; }
+.pager-jump { display: flex; gap: 4px; margin-inline-start: 8px; }
+.pager-jump .input { width: 64px; height: 30px; padding-block: 0; padding-inline: 8px; text-align: center; }
 
 /* ---------- Dashboard ---------- */
 .dash-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-block-end: 20px; }
