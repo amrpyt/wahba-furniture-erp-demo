@@ -174,11 +174,26 @@ button:focus:not(:focus-visible) { outline: none; }
 .divider { height: 1px; background: var(--border); border: 0; margin: 0; }
 
 /* ---------- Scrollbars ---------- */
-* { --scroll-thumb: transparent; }
-*:hover { --scroll-thumb: color-mix(in srgb, var(--foreground) 16%, transparent); }
+/* Thumbs show while their scroller is hovered. Chromium gets a short list of scrollers:
+   `*:hover` restyles and repaints far more on every pointer move. Add new scrollers to it.
+   Other engines keep the catch-all. */
+@supports not ((-webkit-app-region: drag) and (not (-webkit-hyphens: none))) {
+  * { --scroll-thumb: transparent; }
+  *:hover { --scroll-thumb: color-mix(in srgb, var(--foreground) 16%, transparent); }
+}
+@supports (-webkit-app-region: drag) and (not (-webkit-hyphens: none)) {
+  @property --scroll-thumb { syntax: "*"; inherits: false; }
+  :is(html, body, .side-scroll, .table-wrap, .cart-items, .cust-list, .pos-cats, .settings-nav, .modal-body, .drawer-body, .palette-list, textarea):hover { --scroll-thumb: color-mix(in srgb, var(--foreground) 16%, transparent); }
+  ::-webkit-scrollbar-thumb { --scroll-thumb: inherit; }
+  /* Rows and cards get their own paint layer, so a hover does not repaint the whole page.
+     Whole-number pixel ratios only: at 1.25x or 1.5x a layered row shows hairlines between cells. */
+  @media screen and (resolution: 1dppx), screen and (resolution: 2dppx), screen and (resolution: 3dppx) {
+    .table tbody tr, .cust-row, .pos-card { position: relative; }
+  }
+}
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 99px; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb, transparent); border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--foreground) 30%, transparent); }
 
 /* ---------- Shell ---------- */
