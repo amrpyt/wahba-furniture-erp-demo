@@ -474,6 +474,8 @@ function checkout() {
    ========================================================= */
 function salesPageHTML() {
   const statuses = ['الكل', 'مكتمل', 'قيد التجهيز', 'بانتظار الدفع', 'ملغي'];
+  // Built once per render: invoiceForOrder() per row would rebuild every invoice each time (O(n²)).
+  const invoiceByOrder = new Map(invoices().map(inv => [inv.orderId, inv]));
   return `
     ${headHTML({
       eyebrow: 'المبيعات',
@@ -501,7 +503,7 @@ function salesPageHTML() {
             <th class="hide-sm">القناة</th><th>الدفع</th><th class="num">الإجمالي</th><th>الحالة</th><th></th>
           </tr></thead>
           <tbody>
-            ${DB.orders.map(o => salesRow(o)).join('')}
+            ${DB.orders.map(o => salesRow(o, invoiceByOrder.get(o.id))).join('')}
           </tbody>
         </table>
       </div>
@@ -509,9 +511,8 @@ function salesPageHTML() {
     </div>`;
 }
 
-function salesRow(o) {
+function salesRow(o, inv) {
   const c = customerById(o.customerId);
-  const inv = invoiceForOrder(o.id);
   return `<tr class="clickable" data-order="${o.id}" data-status="${o.status}" data-search="${esc(o.id + ' ' + c.name)}">
     <td class="cell-strong num" style="text-align:start">${esc(o.id)}</td>
     <td>
