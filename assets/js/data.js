@@ -228,8 +228,9 @@ function relativeDay(iso) {
   return shortDate(iso);
 }
 
+const intFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 function fmt(n) {
-  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(n || 0));
+  return intFormat.format(Math.round(n || 0));
 }
 
 function fmt2(n) {
