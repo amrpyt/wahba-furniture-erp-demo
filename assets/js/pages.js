@@ -295,7 +295,26 @@ function posCardHTML(p) {
     </button>`;
 }
 
-function cartHTML() {
+// Re-renders the cart but leaves the customer block in place: its <select> holds one option per
+// customer, and rebuilding it on every tap is slow on large accounts. It is rebuilt only when the
+// number of customers has changed (selection is kept in STATE.posCustomer).
+function renderCart() {
+  const el = document.getElementById('pos-cart');
+  const keep = el.querySelector('#pos-customer').dataset.count === String(DB.customers.length);
+  if (!keep) {
+    el.innerHTML = cartHTML();
+    bindCart();
+    return;
+  }
+  const fresh = document.createElement('template');
+  fresh.innerHTML = cartHTML(false);
+  for (const part of ['.cart-head', '#cart-items', '.cart-summary']) {
+    el.querySelector(part).replaceWith(fresh.content.querySelector(part));
+  }
+  bindCart(false);
+}
+
+function cartHTML(withCustomers = true) {
   const items = STATE.cart.map(c => ({ ...c, product: productById(c.pid) }));
   const gross = items.reduce((s, it) => s + it.product.price * it.qty, 0);
   const discount = Math.min(Number(STATE.posDiscount) || 0, gross);
@@ -313,9 +332,9 @@ function cartHTML() {
       </div>
       <div class="cart-customer">
         <label class="label" for="pos-customer" style="display:block;margin-block-end:5px">العميل</label>
-        <select class="select" id="pos-customer">
+        <select class="select" id="pos-customer" data-count="${DB.customers.length}">
           <option value="">عميل نقدي (بدون حساب)</option>
-          ${DB.customers.filter(c => !c.walkIn).map(c => `<option value="${c.id}" ${STATE.posCustomer === c.id ? 'selected' : ''}>${esc(c.name)} — ${c.type}</option>`).join('')}
+          ${withCustomers ? DB.customers.filter(c => !c.walkIn).map(c => `<option value="${c.id}" ${STATE.posCustomer === c.id ? 'selected' : ''}>${esc(c.name)} — ${c.type}</option>`).join('') : ''}
         </select>
       </div>
       <div class="cart-items" id="cart-items">
@@ -404,14 +423,11 @@ function mountPOS() {
   document.getElementById('pmb-open')?.addEventListener('click', () => {
     document.getElementById('pos-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  refreshCart = function () {
-    const el = document.getElementById('pos-cart');
-    el.innerHTML = cartHTML();
-    bindCart();
-  };
+  refreshCart = renderCart;
 }
 
-function bindCart() {
+// bindCustomer is false when the customer <select> survived the re-render and is already bound.
+function bindCart(bindCustomer = true) {
   const cart = document.getElementById('pos-cart');
   if (!cart) return;
   cart.querySelectorAll('[data-qty]').forEach(btn => {
@@ -423,18 +439,16 @@ function bindCart() {
       if (next <= 0) STATE.cart = STATE.cart.filter(c => c.pid !== it.pid);
       else if (next > p.stock) { toast('لا يوجد مخزون إضافي من هذا الصنف', 'error'); return; }
       else it.qty = next;
-      document.getElementById('pos-cart').innerHTML = cartHTML();
-      bindCart();
+      renderCart();
     });
   });
   cart.querySelectorAll('[data-remove]').forEach(btn => {
     btn.addEventListener('click', () => {
       STATE.cart = STATE.cart.filter(c => c.pid !== btn.dataset.remove);
-      document.getElementById('pos-cart').innerHTML = cartHTML();
-      bindCart();
+      renderCart();
     });
   });
-  cart.querySelector('#pos-customer')?.addEventListener('change', (e) => { STATE.posCustomer = e.target.value; });
+  if (bindCustomer) cart.querySelector('#pos-customer')?.addEventListener('change', (e) => { STATE.posCustomer = e.target.value; });
   cart.querySelector('#pos-discount')?.addEventListener('input', (e) => {
     STATE.posDiscount = Math.max(0, Number(e.target.value) || 0);
     const gross = STATE.cart.reduce((s, c) => s + productById(c.pid).price * c.qty, 0);
@@ -450,8 +464,7 @@ function bindCart() {
   });
   cart.querySelector('#cart-clear')?.addEventListener('click', () => {
     STATE.cart = []; STATE.posDiscount = 0;
-    document.getElementById('pos-cart').innerHTML = cartHTML();
-    bindCart();
+    renderCart();
   });
   cart.querySelector('#checkout')?.addEventListener('click', checkout);
   updateMobileBar();
