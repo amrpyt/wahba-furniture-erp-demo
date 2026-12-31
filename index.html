@@ -98,5 +98,17 @@
   <script src="assets/js/ui.js"></script>
   <script src="assets/js/pages.js"></script>
   <script src="assets/js/app.js"></script>
+  <script>
+    // لو فشل تحميل أحد ملفات البرنامج (انقطاع الاتصال مثلًا) تبقى الصفحة فارغة: نعرض رسالة وزر إعادة المحاولة.
+    // هذا المستمع يعمل بعد مستمع app.js، فإن ظلّت #view فارغة فالإقلاع لم يكتمل.
+    document.addEventListener('DOMContentLoaded', function () {
+      var view = document.getElementById('view');
+      if (view.firstElementChild) return;
+      view.innerHTML = '<div class="page"><div class="empty" role="alert"><b>تعذّر تحميل البرنامج</b>' +
+        '<p>تأكد من اتصالك بالإنترنت ثم أعد المحاولة.</p>' +
+        '<button type="button" class="btn btn-primary" style="margin-block-start:14px">إعادة المحاولة</button></div></div>';
+      view.querySelector('button').onclick = function () { location.reload(); };
+    });
+  </script>
 </body>
 </html>
