@@ -293,36 +293,52 @@ function vatOf(total) {
   return Math.round(total - total / (1 + DB.store.vatRate / 100));
 }
 
-function invoices() {
-  return DB.orders
-    .filter(o => o.status !== 'ملغي')
-    .map((o, i) => {
-      let status = 'مدفوعة';
-      if (o.payment === 'آجل') status = o.status === 'بانتظار الدفع' ? 'متأخرة' : 'جزئية';
-      if (o.status === 'قيد التجهيز' && o.payment === 'آجل') status = 'جزئية';
-      const total = orderTotal(o);
-      const dueStatus = o.payment === 'آجل' && o.status === 'بانتظار الدفع' ? 'متأخرة' : '';
-      return {
-        id: `${DB.store.invoicePrefix}${String(Number(o.id.split('-')[1]) + 4).padStart(4, '0')}`,
-        orderId: o.id,
-        customerId: o.customerId,
-        issued: isoOffset(o.offset),
-        due: isoOffset(dueStatus === 'متأخرة' ? o.offset + 4 : o.offset - 30),
-        status,
-        total,
-        paid: status === 'مدفوعة' ? total : status === 'متأخرة' ? 0 : Math.round(total * 0.4),
-        payment: o.payment,
-        items: orderItems(o),
-      };
-    });
+/* One invoice per non-cancelled order. Each helper below is O(1) per order, so
+   callers that need one invoice (or only a count) don't have to build them all. */
+function hasInvoice(order) {
+  return order.status !== 'ملغي';
+}
+
+function invoiceIdFor(order) {
+  return `${DB.store.invoicePrefix}${String(Number(order.id.split('-')[1]) + 4).padStart(4, '0')}`;
+}
+
+/* Status as recorded on the order (the single home of the overdue rule);
+   invoiceStatus() layers payments made at runtime on top of it. */
+function invoiceBaseStatus(order) {
+  if (order.payment !== 'آجل') return 'مدفوعة';
+  return order.status === 'بانتظار الدفع' ? 'متأخرة' : 'جزئية';
+}
+
+function buildInvoice(o) {
+  const status = invoiceBaseStatus(o);
+  const total = orderTotal(o);
+  return {
+    id: invoiceIdFor(o),
+    orderId: o.id,
+    customerId: o.customerId,
+    issued: isoOffset(o.offset),
+    due: isoOffset(status === 'متأخرة' ? o.offset + 4 : o.offset - 30),
+    status,
+    total,
+    paid: status === 'مدفوعة' ? total : status === 'متأخرة' ? 0 : Math.round(total * 0.4),
+    payment: o.payment,
+    items: orderItems(o),
+  };
+}
+
+function invoices(limit) {
+  return DB.orders.filter(hasInvoice).slice(0, limit).map(buildInvoice);
 }
 
 function invoiceById(id) {
-  return invoices().find(inv => inv.id === id);
+  const order = DB.orders.find(o => hasInvoice(o) && invoiceIdFor(o) === id);
+  return order && buildInvoice(order);
 }
 
 function invoiceForOrder(orderId) {
-  return invoices().find(inv => inv.orderId === orderId);
+  const order = DB.orders.find(o => hasInvoice(o) && o.id === orderId);
+  return order && buildInvoice(order);
 }
 
 function isToday(offset) {

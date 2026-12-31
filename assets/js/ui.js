@@ -102,7 +102,7 @@ function renderNav(active) {
       ${group.items.map(item => {
         let count = item.count;
         if (item.id === 'sales') count = DB.orders.filter(o => o.status === 'قيد التجهيز').length;
-        if (item.id === 'invoices') count = invoices().filter(i => invoiceStatus(i) === 'متأخرة').length;
+        if (item.id === 'invoices') count = overdueInvoiceCount();
         if (item.id === 'inventory') count = lowStock().length;
         return `
         <a class="nav-link ${item.id === active ? 'active' : ''}" href="#/${item.id}" aria-label="${esc(item.label)}" title="${esc(item.label)}" ${item.id === active ? 'aria-current="page"' : ''}>
@@ -344,7 +344,7 @@ function openPalette() {
   const pages = DB.nav.flatMap(g => g.items).map(p => ({ type: 'شاشة', label: p.label, sub: 'انتقال', icon: p.icon, href: `#/${p.id}` }));
   const products = DB.products.map(p => ({ type: 'منتج', label: p.name, sub: `${p.sku} · ${p.stock} قطعة`, icon: 'box', href: `#/inventory`, action: 'product', id: p.id }));
   const customers = DB.customers.filter(c => !c.walkIn).map(c => ({ type: 'عميل', label: c.name, sub: `${c.city} · ${c.type}`, icon: 'users', href: `#/customers`, action: 'customer', id: c.id }));
-  const invs = invoices().slice(0, 12).map(v => ({ type: 'فاتورة', label: v.id, sub: `${customerById(v.customerId).name} · ${fmt(v.total)} ر.س`, icon: 'receipt', action: 'invoice', id: v.id }));
+  const invs = invoices(12).map(v => ({ type: 'فاتورة', label: v.id, sub: `${customerById(v.customerId).name} · ${fmt(v.total)} ر.س`, icon: 'receipt', action: 'invoice', id: v.id }));
 
   const build = (q) => {
     const query = q.trim();
