@@ -34,24 +34,45 @@ const LIST_CAP = 100;
 let listShown = {}; // rows asked for per list: kept across in-place re-renders, dropped on navigation
 window.addEventListener('hashchange', () => { listShown = {}; });
 
-function cappedList(key, box, rowHTML, { cols = 0, onAdd } = {}) {
+function cappedList(key, box, rowHTML, { cols = 0, onBuild, sync } = {}) {
   let items = [];
+  const built = new Map(); // item -> its row element, reused by later searches and tabs
   const shown = () => Math.min(listShown[key] || LIST_CAP, items.length);
-  const html = (from, to) => {
-    const rows = items.slice(from, to).map(x => rowHTML(x)).join('');
-    if (to >= items.length) return rows;
-    const btn = `<button class="btn btn-sm" data-more${cols ? '' : ' style="grid-column:1/-1;flex:0 0 auto;width:100%"'}>عرض المزيد (${items.length - to} متبقية)</button>`;
-    return rows + (cols ? `<tr data-more-row><td colspan="${cols}" style="text-align:start">${btn}</td></tr>` : btn);
+  const parse = (html) => { const t = document.createElement('template'); t.innerHTML = html; return [...t.content.children]; };
+  // "Show all" is the way to get every row on the page, e.g. for the browser's own find.
+  const moreNode = (left) => {
+    const buttons = `<button class="btn btn-sm" data-more>عرض المزيد (${left} متبقية)</button> <button class="btn btn-sm btn-ghost" data-all>عرض الكل</button>`;
+    return parse(cols
+      ? `<tr data-more-row><td colspan="${cols}" style="text-align:start">${buttons}</td></tr>`
+      : `<div data-more-row style="grid-column:1/-1;display:flex;justify-content:center;gap:8px;padding-block:4px">${buttons}</div>`)[0];
+  };
+  const paint = () => {
+    const page = items.slice(0, shown());
+    const missing = page.filter(x => !built.has(x));
+    if (missing.length) {
+      const nodes = parse(missing.map(x => rowHTML(x)).join(''));
+      missing.forEach((x, i) => built.set(x, nodes[i]));
+      onBuild?.(nodes);
+    }
+    const rows = page.map(x => built.get(x));
+    if (sync) rows.forEach((el, i) => sync(el, page[i]));
+    if (items.length > rows.length) rows.push(moreNode(items.length - rows.length));
+    // Touch only what differs, so rows that stay are not restyled.
+    const keep = new Set(rows);
+    for (const el of [...box.children]) if (!keep.has(el)) el.remove();
+    let at = box.firstElementChild;
+    for (const el of rows) {
+      if (el === at) at = at.nextElementSibling;
+      else box.insertBefore(el, at);
+    }
+    return rows;
   };
   box.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-more]')) return;
+    const hit = e.target.closest('[data-more], [data-all]');
+    if (!hit) return;
     const from = shown();
-    listShown[key] = from + LIST_CAP;
-    box.lastElementChild.remove();
-    const start = box.children.length;
-    box.insertAdjacentHTML('beforeend', html(from, shown()));
-    const added = [...box.children].slice(start, start + shown() - from);
-    onAdd?.(added);
+    listShown[key] = hit.hasAttribute('data-all') ? Infinity : from + LIST_CAP;
+    const added = paint().slice(from, shown());
     // Keep the keyboard where the new rows begin.
     const control = (el) => el.matches('button:enabled') ? el : el.querySelector('button:enabled');
     let target = added.map(control).find(Boolean);
@@ -59,8 +80,17 @@ function cappedList(key, box, rowHTML, { cols = 0, onAdd } = {}) {
     target.focus({ preventScroll: true }); // the new rows are already where the button was
   });
   return {
-    show(next) { items = next; box.innerHTML = html(0, shown()); },
+    show(next) {
+      if (!items.length) box.textContent = ''; // drop template whitespace or an empty-state message
+      items = next;
+      paint();
+    },
     reset() { delete listShown[key]; },
+    // Ask for enough rows to include the item that matches, so a selection made elsewhere is on the page.
+    reveal(list, match) {
+      const i = list.findIndex(match);
+      if (i >= (listShown[key] || LIST_CAP)) listShown[key] = Math.ceil((i + 1) / LIST_CAP) * LIST_CAP;
+    },
   };
 }
 
@@ -370,11 +400,11 @@ function mountPOS() {
   const cats = document.getElementById('pos-cats');
   const search = document.getElementById('pos-search');
   let cat = 'الكل';
-  const cards = cappedList('pos', grid, posCardHTML, { onAdd: (added) => bindAdd(added) });
+  const cards = cappedList('pos', grid, posCardHTML, { onBuild: (built) => bindAdd(built) });
   const paint = () => {
     const list = posMatches(cat, search.value);
-    if (list.length) cards.show(list); else grid.innerHTML = posEmptyHTML();
-    bindAdd(grid.querySelectorAll('[data-add]'));
+    if (list.length) { grid.querySelector('.empty')?.remove(); cards.show(list); }
+    else grid.innerHTML = posEmptyHTML();
   };
   const bindAdd = (buttons) => {
     buttons.forEach(btn => {
@@ -1235,13 +1265,16 @@ function mountCustomers() {
   const search = document.getElementById('cust-search');
   const all = DB.customers.filter(x => !x.walkIn);
   const long = all.length > LIST_CAP;
-  const cards = cappedList('customers', list, x => custRowHTML(x, STATE.customerId));
-  if (long) cards.show(all);
+  const cards = cappedList('customers', list, x => custRowHTML(x, STATE.customerId),
+    { sync: (el, x) => el.classList.toggle('active', x.id === STATE.customerId) });
+  const showAll = () => { cards.reveal(all, x => x.id === STATE.customerId); cards.show(all); };
+  if (long) showAll();
   search.addEventListener('input', () => {
     const q = search.value.trim();
     if (long) {
       cards.reset();
-      cards.show(all.filter(x => !q || (x.name + ' ' + x.city + ' ' + x.phone).includes(q)));
+      if (q) cards.show(all.filter(x => (x.name + ' ' + x.city + ' ' + x.phone).includes(q)));
+      else showAll();
       return;
     }
     list.querySelectorAll('.cust-row').forEach(r => {
