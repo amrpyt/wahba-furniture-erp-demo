@@ -11,10 +11,12 @@ function parseRoute() {
 
 function renderRoute(resetScroll = true) {
   const page = parseRoute();
+  const leaving = page !== currentRoute;
   currentRoute = page;
   const view = document.getElementById('view');
   if (!view) return;
 
+  if (leaving) dropPendingImages(view);
   view.innerHTML = `<div class="page">${PAGE_HTML[page]()}</div>`;
   document.getElementById('crumb-current').textContent = currentPageLabel(page);
   document.title = `${currentPageLabel(page)} — وهبة سيستم`;
