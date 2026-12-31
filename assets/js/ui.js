@@ -178,6 +178,25 @@ function closeModal() {
   lastFocused = null;
 }
 
+/* Replace one overlay with another in the same tick. The second click or tap
+   of a double would now land on the new overlay (closing it or pressing one of
+   its buttons), so ignore pointer clicks for a moment. Keyboard-generated
+   clicks (detail 0) pass through. */
+function swapOverlay(open) {
+  closeModal();
+  open();
+  const root = document.getElementById('modal-root');
+  if (!root) return;
+  const openedAt = performance.now();
+  const guard = (e) => {
+    if (e.detail > 1 || (e.detail === 1 && e.timeStamp - openedAt < 300)) {
+      e.preventDefault(); e.stopPropagation();
+    }
+  };
+  root.addEventListener('click', guard, true);
+  setTimeout(() => root.removeEventListener('click', guard, true), 500);
+}
+
 function openModal(opts = {}) {
   const root = document.getElementById('modal-root');
   if (!root) return null;
@@ -406,9 +425,19 @@ function openPalette() {
   const choose = (el) => {
     if (!el) return;
     const { action, id, href } = el.dataset;
+    if (action === 'product') {
+      const show = () => swapOverlay(() => openProduct(id));
+      closeModal();
+      if (location.hash === '#/inventory') show();
+      else {
+        // registered after the router's listener, so the page is rendered first
+        window.addEventListener('hashchange', show, { once: true });
+        location.hash = '#/inventory';
+      }
+      return;
+    }
     closeModal();
-    if (action === 'product') { location.hash = '#/inventory'; setTimeout(() => openProduct(id), 160); }
-    else if (action === 'customer') { STATE.customerId = id; location.hash = '#/customers'; }
+    if (action === 'customer') { STATE.customerId = id; location.hash = '#/customers'; }
     else if (action === 'invoice') { openInvoice(id); }
     else if (href) {
       if (location.hash === href) renderCurrentPage();

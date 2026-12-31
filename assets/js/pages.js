@@ -620,9 +620,9 @@ function openOrder(id) {
              ${inv ? `<button class="btn btn-sm" id="order-invoice">${icon('receipt')} الفاتورة ${inv.id}</button>` : ''}
              <button class="btn btn-primary btn-sm" id="order-print">${icon('printer')} طباعة</button>`,
     onMount: (el) => {
-      el.querySelector('#order-invoice')?.addEventListener('click', () => { closeModal(); setTimeout(() => openInvoice(inv.id), 120); });
+      el.querySelector('#order-invoice')?.addEventListener('click', () => swapOverlay(() => openInvoice(inv.id)));
       el.querySelector('#order-print')?.addEventListener('click', () => {
-        if (inv) { closeModal(); setTimeout(() => openInvoice(inv.id, true), 120); }
+        if (inv) swapOverlay(() => openInvoice(inv.id, true));
         else { toast('لا توجد فاتورة مرتبطة بهذا الطلب', 'info'); }
       });
     },
@@ -985,7 +985,7 @@ function openProduct(id) {
              <button class="btn btn-sm" id="prod-transfer">${icon('transfer')} تحويل مخزون</button>
              <button class="btn btn-primary btn-sm" id="prod-add" ${p.stock === 0 ? 'disabled' : ''}>${icon('bag')} إضافة للبيع</button>`,
     onMount: (el) => {
-      el.querySelector('#prod-transfer').addEventListener('click', () => { closeModal(); setTimeout(transferModal, 120); });
+      el.querySelector('#prod-transfer').addEventListener('click', () => swapOverlay(transferModal));
       el.querySelector('#prod-add').addEventListener('click', () => {
         const line = STATE.cart.find(c => c.pid === p.id);
         if (line) line.qty += 1; else STATE.cart.push({ pid: p.id, qty: 1 });

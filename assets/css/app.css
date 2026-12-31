@@ -450,9 +450,9 @@ button:focus:not(:focus-visible) { outline: none; }
   max-width: 1560px;
   margin-inline: 0;
   padding: 26px 30px 56px;
-  animation: page-in 0.25s ease both;
+  animation: page-in 0.12s ease-out both;
 }
-@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes page-in { from { opacity: 0.4; } to { opacity: 1; } }
 
 .page-head {
   display: flex;
@@ -1165,18 +1165,20 @@ html[dir='ltr'] .switch input:checked + .track::after { transform: translateX(16
   backdrop-filter: blur(3px);
   display: grid; place-items: center;
   padding: 22px;
-  animation: fade-in 0.18s ease both;
+  animation: overlay-in 0.12s ease-out both;
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* backdrops that wrap their dialog: a non-zero start keeps the content readable on the first frame */
+@keyframes overlay-in { from { opacity: 0.4; } to { opacity: 1; } }
 .modal {
   width: 100%; max-width: 560px; max-height: 90vh;
   background: #fff; border-radius: 20px;
   box-shadow: var(--shadow-modal);
   display: flex; flex-direction: column;
   overflow: hidden;
-  animation: modal-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: modal-in 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-@keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes modal-in { from { opacity: 0.6; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }
 .modal-lg { max-width: 760px; }
 .modal-sm { max-width: 420px; }
 .modal-head {
@@ -1199,7 +1201,7 @@ html[dir='ltr'] .switch input:checked + .track::after { transform: translateX(16
 .drawer-backdrop {
   position: fixed; inset: 0; z-index: 90;
   background: rgba(36, 28, 21, 0.32);
-  animation: fade-in 0.2s ease both;
+  animation: fade-in 0.12s ease-out both;
 }
 .drawer {
   position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 91;
@@ -1207,9 +1209,9 @@ html[dir='ltr'] .switch input:checked + .track::after { transform: translateX(16
   background: #fff;
   box-shadow: var(--shadow-modal);
   display: flex; flex-direction: column;
-  animation: drawer-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: drawer-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-@keyframes drawer-in { from { transform: translateX(-24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+@keyframes drawer-in { from { transform: translateX(-16px); opacity: 0.8; } to { transform: none; opacity: 1; } }
 .drawer-head { padding: 16px 20px; border-block-end: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; }
 .drawer-body { padding: 20px; overflow-y: auto; flex: 1; }
 
@@ -1220,14 +1222,14 @@ html[dir='ltr'] .switch input:checked + .track::after { transform: translateX(16
   backdrop-filter: blur(3px);
   display: flex; justify-content: center; align-items: flex-start;
   padding: 13vh 20px 20px;
-  animation: fade-in 0.15s ease both;
+  animation: overlay-in 0.1s ease-out both;
 }
 .palette {
   width: 100%; max-width: 620px;
   background: #fff; border-radius: 16px;
   box-shadow: var(--shadow-modal);
   overflow: hidden;
-  animation: modal-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: modal-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .palette-input-wrap { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-block-end: 1px solid var(--border); }
 .palette-input-wrap svg { width: 18px; height: 18px; color: var(--muted); }
@@ -1342,7 +1344,7 @@ html[dir='ltr'] .toast-region { transform: translateX(-50%); }
   .sidebar {
     width: 288px;
     transform: translateX(100%);
-    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     border-inline-end: 0;
     box-shadow: -12px 0 40px rgba(36, 28, 21, 0.12);
   }
@@ -1359,7 +1361,7 @@ html[dir='ltr'] .toast-region { transform: translateX(-50%); }
   .app.collapsed .store-mini { display: none; }
   .app.collapsed .side-foot .store-card { display: block; }
   .shell, .app.collapsed .shell { margin-inline-start: 0; }
-  .scrim { display: block; position: fixed; inset: 0; background: rgba(36, 28, 21, 0.3); z-index: 55; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+  .scrim { display: block; position: fixed; inset: 0; background: rgba(36, 28, 21, 0.3); z-index: 55; opacity: 0; pointer-events: none; transition: opacity 0.14s ease; }
   .app.nav-open .scrim { opacity: 1; pointer-events: auto; }
   .sidebar-toggle { display: inline-grid !important; }
   .topbar #collapse-btn { display: none; }
